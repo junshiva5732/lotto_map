@@ -55,6 +55,12 @@ class SettingsScreen extends StatelessWidget {
                     ? '배경지도: 브이월드(VWorld) 공간정보 오픈플랫폼, 국토교통부'
                     : '© ${MapConfig.attribution}'),
               ),
+            const ListTile(
+              leading: Icon(Icons.train_outlined),
+              title: Text('역·지역 검색'),
+              subtitle: Text('역·동네 위치: © OpenStreetMap contributors (ODbL)\n'
+                  '시·군·구 위치는 판매점 주소로 계산한 값이라 실제 경계와 다를 수 있습니다.'),
+            ),
             ValueListenableBuilder<NavApp?>(
               valueListenable: NavAppPrefs.current,
               builder: (context, app, _) => ListTile(

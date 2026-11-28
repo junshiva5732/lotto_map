@@ -11,6 +11,8 @@ import '../main.dart';
 import '../models/store.dart';
 import '../services/map_config.dart';
 import '../services/navigation_apps.dart';
+import '../services/place_index.dart';
+import '../services/share_store.dart';
 import '../widgets/store_widgets.dart';
 import 'store_detail_screen.dart';
 
@@ -38,6 +40,13 @@ class _MapScreenState extends State<MapScreen> {
   List<Store> _hits = const [];
   String _query = '';
 
+  // 역·지역 검색 (내장 데이터, 첫 실행 때 한 번 로드)
+  PlaceIndex? _places;
+  List<Place> _placeHits = const [];
+
+  /// 검색으로 이동한 역·지역. 지도에 표시한다.
+  Place? _place;
+
   /// "모두 지도에 보기" 로 적용된 검색 결과. null 이면 필터 전체를 그린다.
   List<Store>? _applied;
 
@@ -55,6 +64,13 @@ class _MapScreenState extends State<MapScreen> {
     _search.addListener(_onSearchChanged);
     _searchFocus.addListener(() => setState(() {}));
     _recompute();
+    PlaceIndex.load().then((p) {
+      if (!mounted) return;
+      _places = p;
+      if (_query.isNotEmpty) {
+        setState(() => _placeHits = p.search(_query));
+      }
+    });
   }
 
   @override
@@ -278,9 +294,13 @@ class _MapScreenState extends State<MapScreen> {
     if (q == _query) return;
     _query = q;
     if (q.isEmpty) {
-      setState(() => _hits = const []);
+      setState(() {
+        _hits = const [];
+        _placeHits = const [];
+      });
       return;
     }
+    final placeHits = _places?.search(q) ?? const <Place>[];
     // 현재 필터(1등만·기간 등)를 통과한 판매점 중 상호/주소 일치. 없으면 전체에서.
     var hits =
         _filtered
@@ -298,7 +318,10 @@ class _MapScreenState extends State<MapScreen> {
       if (an != bn) return an - bn;
       return b.firstCount.compareTo(a.firstCount);
     });
-    setState(() => _hits = hits);
+    setState(() {
+      _hits = hits;
+      _placeHits = placeHits;
+    });
   }
 
   void _clearSearch() {
@@ -306,8 +329,10 @@ class _MapScreenState extends State<MapScreen> {
     _searchFocus.unfocus();
     setState(() {
       _hits = const [];
+      _placeHits = const [];
       _query = '';
       _applied = null;
+      _place = null;
     });
     _rebuildMarkers();
   }
@@ -330,6 +355,48 @@ class _MapScreenState extends State<MapScreen> {
       );
     }
     _rebuildMarkers(); // 포커스 해제로 결과 목록 숨김 + 마커 갱신
+  }
+
+  /// 엔터: 역·지역 이름과 정확히 같으면 그곳으로, 아니면 기존처럼 판매점 결과를 지도에.
+  void _onSubmit() {
+    final exact = _places?.exact(_query);
+    if (exact != null) {
+      _goToPlace(exact);
+    } else if (_hits.isNotEmpty) {
+      _fitHits();
+    } else if (_placeHits.isNotEmpty) {
+      _goToPlace(_placeHits.first);
+    } else {
+      _searchFocus.unfocus();
+    }
+  }
+
+  /// 역·지역으로 지도 이동. 판매점은 필터 전체를 그대로 보여 준다.
+  void _goToPlace(Place p) {
+    _searchFocus.unfocus();
+    final label = p.displayName;
+    _query = label; // 아래 text 변경이 다시 검색을 돌리지 않게
+    _search.text = label;
+    _search.selection = TextSelection.collapsed(offset: label.length);
+    setState(() {
+      _applied = null;
+      _place = p;
+      _hits = const [];
+      _placeHits = const [];
+    });
+    final b = p.bounds;
+    if (b != null && p.kind != PlaceKind.station) {
+      _map.fitCamera(
+        CameraFit.bounds(
+          bounds: LatLngBounds(LatLng(b[0], b[1]), LatLng(b[2], b[3])),
+          padding: const EdgeInsets.fromLTRB(30, 170, 30, 60),
+          maxZoom: p.kind == PlaceKind.sido ? 11 : 14,
+        ),
+      );
+    } else {
+      _map.move(p.point, p.zoom);
+    }
+    _rebuildMarkers();
   }
 
   void _goToHit(Store st) {
@@ -370,6 +437,14 @@ class _MapScreenState extends State<MapScreen> {
                               style: Theme.of(ctx).textTheme.titleLarge
                                   ?.copyWith(fontWeight: FontWeight.w800),
                             ),
+                          ),
+                          Builder(
+                            builder:
+                                (bctx) => IconButton(
+                                  tooltip: '공유하기',
+                                  icon: const Icon(Icons.share_outlined),
+                                  onPressed: () => shareStore(bctx, st),
+                                ),
                           ),
                           IconButton(
                             icon: Icon(
@@ -516,6 +591,18 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ],
               ),
+            if (_place != null)
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: _place!.point,
+                    width: 140,
+                    height: 56,
+                    alignment: Alignment.topCenter,
+                    child: IgnorePointer(child: _PlaceFlag(place: _place!)),
+                  ),
+                ],
+              ),
             MarkerLayer(markers: _markers),
             // 지도 출처 표기 (브이월드 약관상 필수). flutter_map 기본 위젯 대신 작게.
             if (MapConfig.attribution.isNotEmpty)
@@ -563,10 +650,10 @@ class _MapScreenState extends State<MapScreen> {
                             controller: _search,
                             focusNode: _searchFocus,
                             textInputAction: TextInputAction.search,
-                            onSubmitted: (_) => _fitHits(),
+                            onSubmitted: (_) => _onSubmit(),
                             decoration: InputDecoration(
                               hintText:
-                                  '지역·상호 검색  (명당 ${_filtered.length}곳 · ${s.repo.lastRound}회)',
+                                  '역·지역·상호 검색  (명당 ${_filtered.length}곳 · ${s.repo.lastRound}회)',
                               hintStyle: const TextStyle(fontSize: 14),
                               prefixIcon: const Icon(Icons.search),
                               suffixIcon:
@@ -626,15 +713,56 @@ class _MapScreenState extends State<MapScreen> {
                           maxHeight: MediaQuery.sizeOf(context).height * .45,
                         ),
                         child:
-                            _hits.isEmpty
+                            _hits.isEmpty && _placeHits.isEmpty
                                 ? const Padding(
                                   padding: EdgeInsets.all(20),
-                                  child: Text('일치하는 판매점이 없습니다'),
+                                  child: Text('일치하는 역·지역·판매점이 없습니다'),
                                 )
                                 : ListView(
                                   shrinkWrap: true,
                                   padding: EdgeInsets.zero,
                                   children: [
+                                    for (final p in _placeHits)
+                                      ListTile(
+                                        dense: true,
+                                        leading: CircleAvatar(
+                                          radius: 14,
+                                          backgroundColor:
+                                              scheme.primaryContainer,
+                                          child: Icon(
+                                            p.kind == PlaceKind.station
+                                                ? Icons.train
+                                                : Icons.place,
+                                            size: 16,
+                                            color: scheme.onPrimaryContainer,
+                                          ),
+                                        ),
+                                        title: Text(
+                                          p.displayName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          [
+                                            p.kindLabel,
+                                            if (p.parent.isNotEmpty) p.parent,
+                                          ].join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        trailing: Icon(
+                                          Icons.near_me_outlined,
+                                          size: 18,
+                                          color: scheme.primary,
+                                        ),
+                                        onTap: () => _goToPlace(p),
+                                      ),
+                                    if (_placeHits.isNotEmpty &&
+                                        _hits.isNotEmpty)
+                                      const Divider(height: 1),
                                     if (_hits.length > 1)
                                       ListTile(
                                         dense: true,
@@ -870,4 +998,61 @@ class _TailPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TailPainter old) => old.color != color;
+}
+
+/// 검색으로 이동한 역·지역 표시 (이름표 + 아래 점)
+class _PlaceFlag extends StatelessWidget {
+  final Place place;
+  const _PlaceFlag({required this.place});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: const [BoxShadow(blurRadius: 4, color: Colors.black38)],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                place.kind == PlaceKind.station ? Icons.train : Icons.place,
+                size: 14,
+                color: scheme.onPrimary,
+              ),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(
+                  place.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: scheme.onPrimary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        CustomPaint(size: const Size(10, 6), painter: _TailPainter(scheme.primary)),
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: scheme.primary,
+            border: Border.all(color: Colors.white, width: 2),
+          ),
+        ),
+      ],
+    );
+  }
 }

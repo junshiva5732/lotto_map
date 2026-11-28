@@ -10,6 +10,7 @@ import '../main.dart';
 import '../models/store.dart';
 import '../services/memo_service.dart';
 import '../services/navigation_apps.dart';
+import '../services/share_store.dart';
 import '../widgets/banner_ad_widget.dart';
 import '../widgets/store_widgets.dart';
 
@@ -181,6 +182,13 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
       appBar: AppBar(
         title: Text(store.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          Builder(
+            builder: (ctx) => IconButton(
+              tooltip: '공유하기',
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () => shareStore(ctx, store),
+            ),
+          ),
           IconButton(
             tooltip: m.favorite ? '즐겨찾기 해제' : '즐겨찾기',
             icon: Icon(
