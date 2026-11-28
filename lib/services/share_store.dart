@@ -22,6 +22,7 @@ String storeShareText(Store st) {
     ..writeln('🍀 로또 명당 공유')
     ..writeln()
     ..writeln('【${st.name}】${wins.isEmpty ? '' : ' $wins'}');
+  if (st.isClosed) b.writeln('⚠️ 현재 폐점한 판매점이에요 (당첨 기록만 참고)');
   if (st.lastFirstRound != null) b.writeln('최근 1등: ${st.lastFirstRound}회');
   b
     ..writeln('📍 ${st.addr}')

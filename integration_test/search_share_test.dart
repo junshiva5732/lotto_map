@@ -32,7 +32,32 @@ void main() {
     await wait(t, 1);
   }
 
-  testWidgets('search + share', (t) async {
+  // 공유 글 폐점 표시만 빠르게 볼 때: --dart-define=ONLY_SHARE=true
+  const onlyShare = bool.fromEnvironment('ONLY_SHARE');
+
+  Future<void> shareFromSheet(WidgetTester t, String name, String shotName) async {
+    await typeQ(t, name);
+    await t.tap(find.widgetWithText(ListTile, name).first);
+    await wait(t, 2);
+    await t.tap(find.byIcon(Icons.share_outlined).last);
+    await shot(t, shotName, back: true);
+    // 시트 닫기
+    await t.tapAt(const Offset(200, 200));
+    await wait(t, 1);
+  }
+
+  testWidgets('share closed / open store', (t) async {
+    app.main();
+    final end = DateTime.now().add(const Duration(seconds: 40));
+    while (find.byType(TextField).evaluate().isEmpty && DateTime.now().isBefore(end)) {
+      await wait(t, 1);
+    }
+    await wait(t, 4);
+    await shareFromSheet(t, '로또복권대치점', '14_share_closed');
+    await shareFromSheet(t, '바이복', '15_share_open');
+  }, skip: !onlyShare);
+
+  testWidgets('search + share', skip: onlyShare, (t) async {
     app.main();
     // 스플래시·데이터 로딩
     final end = DateTime.now().add(const Duration(seconds: 40));
