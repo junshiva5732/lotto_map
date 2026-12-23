@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../ads/ad_manager.dart';
 import '../main.dart';
+import '../services/lucky_service.dart';
 import '../widgets/store_widgets.dart';
 
 /// 행운 번호 뽑기: 하루 1세트 무료, 광고 보면 추가.
@@ -29,6 +30,16 @@ class _LuckyScreenState extends State<LuckyScreen> {
         s.lucky.draw();
       },
     );
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('광고를 아직 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')),
+      );
+    }
+  }
+
+  /// 보상형 광고: 끝까지 보면 5게임을 한 번에 뽑는다.
+  void _watchSheet() {
+    final ok = AdManager.instance.showRewarded(onReward: s.lucky.drawSheet);
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('광고를 아직 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')),
@@ -77,6 +88,15 @@ class _LuckyScreenState extends State<LuckyScreen> {
                           label: Text(credits > 0 ? '번호 뽑기' : '광고 보고 1번 더 뽑기'),
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _watchSheet,
+                          icon: const Icon(Icons.play_circle_outline),
+                          label: Text('광고 보고 ${LuckyService.sheetSize}게임 한 번에 뽑기'),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -116,7 +136,7 @@ class _LuckyScreenState extends State<LuckyScreen> {
                           Expanded(
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [for (final n in sets[i]) _Ball(n)],
+                              children: [for (final n in sets[i]) LottoBall(n)],
                             ),
                           ),
                         ],
@@ -134,52 +154,6 @@ class _LuckyScreenState extends State<LuckyScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-/// 동행복권 공 색상: 1~10 노랑, 11~20 파랑, 21~30 빨강, 31~40 회색, 41~45 초록
-class _Ball extends StatelessWidget {
-  final int n;
-  const _Ball(this.n);
-
-  Color get _color => switch (n) {
-    <= 10 => const Color(0xFFFBC400),
-    <= 20 => const Color(0xFF69C8F2),
-    <= 30 => const Color(0xFFFF7272),
-    <= 40 => const Color(0xFFAAAAAA),
-    _ => const Color(0xFFB0D840),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          center: const Alignment(-.3, -.4),
-          colors: [
-            Color.lerp(_color, Colors.white, .35)!,
-            _color,
-            Color.lerp(_color, Colors.black, .2)!,
-          ],
-          stops: const [0, .6, 1],
-        ),
-        boxShadow: const [
-          BoxShadow(blurRadius: 3, color: Colors.black26, offset: Offset(0, 1)),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        '$n',
-        style: const TextStyle(
-          fontWeight: FontWeight.w800,
-          color: Colors.white,
-          fontSize: 15,
-        ),
       ),
     );
   }

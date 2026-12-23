@@ -255,6 +255,10 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
                   ],
                 ),
 
+                // ── 명당 행운 번호 (보상형 광고)
+                const SizedBox(height: 16),
+                _StoreLuckyCard(services: widget.services, store: store),
+
                 // ── 내 메모
                 const SizedBox(height: 24),
                 Text('내 메모', style: Theme.of(context).textTheme.titleMedium),
@@ -422,6 +426,73 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
           const BannerAdWidget(),
         ],
       ),
+    );
+  }
+}
+
+/// 이 판매점의 오늘 행운 번호. 광고를 끝까지 보면 받고, 그날은 계속 보인다.
+class _StoreLuckyCard extends StatelessWidget {
+  final AppServices services;
+  final Store store;
+  const _StoreLuckyCard({required this.services, required this.store});
+
+  void _watch(BuildContext context) {
+    final ok = AdManager.instance.showRewarded(
+      onReward: () => services.lucky.drawForStore(store.id),
+    );
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('광고를 아직 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: services.lucky,
+      builder: (context, _) {
+        final set = services.lucky.storeSet(store.id);
+        return Card(
+          color: scheme.primaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.auto_awesome, color: kGold, size: 20),
+                    const SizedBox(width: 6),
+                    Text('이 명당의 오늘 행운 번호', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (set == null)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _watch(context),
+                      icon: const Icon(Icons.play_circle_outline),
+                      label: const Text('광고 보고 행운 번호 받기'),
+                    ),
+                  )
+                else
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [for (final n in set) LottoBall(n, size: 36)],
+                  ),
+                const SizedBox(height: 6),
+                Text(
+                  set == null ? '재미로 보는 무작위 번호예요. 받은 번호는 행운 번호 탭에도 남아요.' : '재미로 보는 무작위 번호예요. 행운 번호 탭에서도 볼 수 있어요.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.outline),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -243,3 +243,50 @@ class FilterBar extends StatelessWidget {
     );
   }
 }
+
+/// 동행복권 공 색상: 1~10 노랑, 11~20 파랑, 21~30 빨강, 31~40 회색, 41~45 초록
+class LottoBall extends StatelessWidget {
+  final int n;
+  final double size;
+  const LottoBall(this.n, {super.key, this.size = 38});
+
+  Color get _color => switch (n) {
+    <= 10 => const Color(0xFFFBC400),
+    <= 20 => const Color(0xFF69C8F2),
+    <= 30 => const Color(0xFFFF7272),
+    <= 40 => const Color(0xFFAAAAAA),
+    _ => const Color(0xFFB0D840),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          center: const Alignment(-.3, -.4),
+          colors: [
+            Color.lerp(_color, Colors.white, .35)!,
+            _color,
+            Color.lerp(_color, Colors.black, .2)!,
+          ],
+          stops: const [0, .6, 1],
+        ),
+        boxShadow: const [
+          BoxShadow(blurRadius: 3, color: Colors.black26, offset: Offset(0, 1)),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        '$n',
+        style: TextStyle(
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+          fontSize: size * 0.4,
+        ),
+      ),
+    );
+  }
+}

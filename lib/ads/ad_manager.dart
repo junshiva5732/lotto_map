@@ -77,16 +77,27 @@ class AdManager {
   // ---------------------------------------------------------------- 보상형 광고
 
   bool get isRewardedReady => _rewarded != null;
+  int _rewardedRetries = 0;
 
   void loadRewarded() {
     RewardedAd.load(
       adUnitId: AdIds.rewarded,
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) => _rewarded = ad,
+        onAdLoaded: (ad) {
+          _rewarded = ad;
+          _rewardedRetries = 0;
+        },
         onAdFailedToLoad: (err) {
           debugPrint('Rewarded load failed: $err');
           _rewarded = null;
+          // 네트워크가 잠깐 끊겼을 때 보상 버튼이 계속 "준비 중"에 머물지 않게 몇 번 다시 불러온다.
+          if (_rewardedRetries < 5) {
+            _rewardedRetries++;
+            Future.delayed(Duration(seconds: 20 * _rewardedRetries), () {
+              if (_rewarded == null) loadRewarded();
+            });
+          }
         },
       ),
     );
